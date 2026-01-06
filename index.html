@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="style.css">
+<title>Beautiful To-Do App</title>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+</head>
+<body>
+
+<div class="app">
+<h1>📝 My To-Do List</h1>
+
+<!-- Dark Mode Toggle -->
+<div class="row" style="justify-content: flex-end;">
+    <button id="darkToggle">🌙 Dark</button>
+</div>
+
+<!-- Add Task -->
+<form id="addForm" class="row">
+    <input type="text" id="addItem" placeholder="What do you want to do?">
+    <button type="submit">Add</button>
+</form>
+
+<!-- Search & Filter -->
+<div class="row">
+    <input type="text" id="search" placeholder="🔍 Search task">
+    <select id="filter">
+        <option value="all">All</option>
+        <option value="done">Completed</option>
+        <option value="pending">Pending</option>
+    </select>
+</div>
+
+<!-- Clear Buttons -->
+<div class="row">
+    <button class="gray" id="clearDone">Clear Completed</button>
+    <button class="danger" id="clearAll">Clear All</button>
+</div>
+
+<!-- Task List -->
+<ol id="list"></ol>
+<p class="error" id="errorMsg">Start by typing your first task ✍️</p>
+</div>
+
+<!-- Sound & Voice -->
+<audio id="doneSound" preload="auto">
+  <source src="https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg">
+</audio>
+
+<script>
+const KEY = "beautiful_todo_v1";
+const THEME_KEY = "todo_theme";
+
+// Text-to-Speech for Done
+function speakDone() {
+    const msg = new SpeechSynthesisUtterance("Done");
+    msg.lang = "en-US";
+    msg.rate = 1;
+    msg.pitch = 1;
+    window.speechSynthesis.speak(msg);
+}
+
+// Save Tasks
+function save() {
+    const data = $('#list li').map(function () {
+        return { text: $(this).find('.txt').text(), done: $(this).hasClass('done') };
+    }).get();
+    localStorage.setItem(KEY, JSON.stringify(data));
+    $('#errorMsg').toggle($('#list li').length === 0);
+}
+
+// Create Task Item
+function item(text, done) {
+    return $(`
+        <li class="${done ? 'done' : ''}">
+            <span class="txt">${text}</span>
+            <div class="actions">
+                <button class="toggle">✔</button>
+                <button class="edit">✏️</button>
+                <button class="remove">✖</button>
+            </div>
+        </li>
+    `);
+}
+
+$(function () {
+
+    // Load Dark Mode
+    if (localStorage.getItem(THEME_KEY) === "dark") {
+        $('body').addClass('dark');
+        $('#darkToggle').text('☀️ Light');
+    }
+
+    // Dark Mode Toggle
+    $('#darkToggle').on('click', function () {
+        $('body').toggleClass('dark');
+        if ($('body').hasClass('dark')) {
+            localStorage.setItem(THEME_KEY, 'dark');
+            $(this).text('☀️ Light');
+        } else {
+            localStorage.setItem(THEME_KEY, 'light');
+            $(this).text('🌙 Dark');
+        }
+    });
+
+    // Load saved tasks
+    const saved = JSON.parse(localStorage.getItem(KEY) || "[]");
+    saved.forEach(t => $('#list').append(item(t.text, t.done)));
+    save();
+
+    // Add task
+    $('#addForm').on('submit', e => {
+        e.preventDefault();
+        const val = $('#addItem').val().trim();
+        if (!val) return;
+        $('#list').append(item(val, false));
+        $('#addItem').val('').focus();
+        save();
+    });
+
+    // Toggle done
+    $('#list').on('click', '.toggle', function () {
+        const li = $(this).closest('li');
+        li.toggleClass('done');
+
+        if (li.hasClass('done')) {
+            $('#doneSound')[0].currentTime = 0;
+            $('#doneSound')[0].play();
+            speakDone();
+            if (Notification.permission === "granted") {
+                new Notification("Task Completed ✅", { body: li.find('.txt').text() });
+            }
+        }
+
+        save();
+    });
+
+    // Remove task
+    $('#list').on('click', '.remove', function () {
+        $(this).closest('li').remove();
+        save();
+    });
+
+    // Edit task
+    $('#list').on('click', '.edit', function () {
+        const li = $(this).closest('li');
+        const txt = li.find('.txt');
+        const old = txt.text();
+        const input = $('<input class="editInput">').val(old);
+        txt.replaceWith(input);
+        input.focus();
+
+        input.on('keydown blur', function (e) {
+            if (e.key === 'Enter' || e.type === 'blur') {
+                input.replaceWith(`<span class="txt">${input.val() || old}</span>`);
+                save();
+            }
+            if (e.key === 'Escape') {
+                input.replaceWith(`<span class="txt">${old}</span>`);
+            }
+        });
+    });
+
+    // Search tasks
+    $('#search').on('input', function () {
+        const v = $(this).val().toLowerCase();
+        $('#list li').each(function () {
+            $(this).toggle($(this).text().toLowerCase().includes(v));
+        });
+    });
+
+    // Filter tasks
+    $('#filter').on('change', function () {
+        const f = $(this).val();
+        $('#list li').show();
+        if (f === 'done') $('#list li:not(.done)').hide();
+        if (f === 'pending') $('#list li.done').hide();
+    });
+
+    // Clear Completed
+    $('#clearDone').on('click', () => {
+        $('#list li.done').remove();
+        save();
+    });
+
+    // Clear All
+    $('#clearAll').on('click', () => {
+        if (confirm("Delete all tasks?")) {
+            $('#list').empty();
+            save();
+        }
+    });
+
+    // Request notification permission
+    if ("Notification" in window) Notification.requestPermission();
+});
+</script>
+
+</body>
+</html>
